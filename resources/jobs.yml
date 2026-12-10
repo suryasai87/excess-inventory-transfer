@@ -1,0 +1,50 @@
+# =============================================================================
+# Setup job (serverless, REST-only tasks — every script runs the same on a laptop with --profile)
+#
+#   build_lakehouse   generator → UC bronze / silver / gold with contract comments, then counts + planted-story checks
+#   lakebase_sync     gold tables with serve: true → SNAPSHOT synced tables in ${var.serving_schema}, parity check
+#   grant_app         app SP: USE CATALOG / USE SCHEMA / SELECT; Lakebase identity role + SELECT on the serving schema
+#                     (prints WARN and succeeds when the app does not exist yet)
+#
+# Every script takes --root ${workspace.file_path} (bundle root: model/ + src/).
+# =============================================================================
+resources:
+  jobs:
+    eit_setup:
+      name: ${var.app_name}-setup
+      description: "Install / refresh: synthetic medallion → Lakebase serving (synced gold) → app grants"
+      max_concurrent_runs: 1
+      parameters:
+        - name: mode
+          default: install
+      environments:
+        - environment_key: rest
+          spec:
+            environment_version: "5"
+            dependencies:
+              - pyyaml
+              - "psycopg[binary]==3.2.3"
+              - "databricks-sdk>=0.81.0"
+      tasks:
+        - task_key: build_lakehouse
+          environment_key: rest
+          spark_python_task:
+            python_file: ../src/setup/build_lakehouse.py
+            parameters: [--catalog, "${var.catalog}", --schema, "${var.schema}", --warehouse-id, "${var.warehouse_id}",
+                         --root, "${workspace.file_path}", --mode, "{{job.parameters.mode}}"]
+        - task_key: lakebase_sync
+          depends_on: [{task_key: build_lakehouse}]
+          environment_key: rest
+          spark_python_task:
+            python_file: ../src/setup/lakebase_sync.py
+            parameters: [--catalog, "${var.catalog}", --schema, "${var.schema}", --serving-schema, "${var.serving_schema}",
+                         --warehouse-id, "${var.warehouse_id}", --project, "${var.lakebase_project}",
+                         --app-name, "${var.app_name}", --root, "${workspace.file_path}", --mode, "{{job.parameters.mode}}"]
+        - task_key: grant_app
+          depends_on: [{task_key: lakebase_sync}]
+          environment_key: rest
+          spark_python_task:
+            python_file: ../src/setup/grant_app.py
+            parameters: [--catalog, "${var.catalog}", --schema, "${var.schema}", --serving-schema, "${var.serving_schema}",
+                         --warehouse-id, "${var.warehouse_id}", --project, "${var.lakebase_project}",
+                         --app-name, "${var.app_name}", --root, "${workspace.file_path}", --mode, "install"]

@@ -1,0 +1,114 @@
+# =============================================================================
+# Workflow reference data — seeded into Lakebase (app schema) on first start and by Admin › Reset demo.
+#
+# Business-authored and deterministic: the routing engine (app/backend/domain/routing.py) resolves every
+# approval from these rules; nothing is guessed by a model. Admins / CoE coordinators edit rules in the app
+# (versioned, reason required). Dates are RELATIVE to the seed day so a re-seed always looks "live":
+#   ooo_from_days / ooo_to_days = offsets from today (negative = past).
+#
+# Enterprise: "Halcyon MedTech (synthetic)". Emails use the reserved .example TLD — no real people.
+# Planted routing traps (each one is a legacy misroute cause the engine now catches):
+#   OUT_OF_OFFICE          lukas.brenner (Ortho EMEA Finance) is away → his delegate sofia.marchetti is assigned
+#   APPROVER_CHANGED_ROLE  RR-FIN-010 still points at henrik.olsen (inactive) → backup priya.raman + rule-fix insight
+#   ROUTING_GAP            no Finance rule for Vision shipped from LATAM → CoE fallback queue (sam.okafor) + warning
+#   AMBIGUOUS_RULES        RR-IBP-005 and RR-IBP-006 both claim Surgery → EMEA at the same priority → warning
+#   VALUE_THRESHOLD        RR-FIN-020 sends any request ≥ $400k to the VP Finance (priority 10 beats franchise rules)
+# =============================================================================
+company: "Halcyon MedTech (synthetic)"
+email_domain: halcyon-medtech.example
+fallback_queue_email: sam.okafor@halcyon-medtech.example
+
+stages:
+  - {stage: FINANCE, seq: 1, label: "Finance", default_sla_hours: 48, checks: "Inter-company margin, transfer price, P&L owner sign-off"}
+  - {stage: TRADE, seq: 2, label: "Trade compliance", default_sla_hours: 48, checks: "Destination registration, HS code, export class, incoterms"}
+  - {stage: IBP, seq: 3, label: "IBP", default_sla_hours: 24, checks: "Supply / demand balance at both ends, inbound POs, allocation"}
+
+people:
+  # function: DEMAND | COE | FINANCE | TRADE | IBP
+  - {email: ethan.brooks, name: "Ethan Brooks", title: "Demand Planner", function: DEMAND, region: NA}
+  - {email: chloe.martin, name: "Chloé Martin", title: "Demand Planner", function: DEMAND, region: EMEA}
+  - {email: arjun.mehta, name: "Arjun Mehta", title: "Demand Planner", function: DEMAND, region: APAC}
+  - {email: valentina.rossi, name: "Valentina Rossi", title: "Demand Planner", function: DEMAND, region: LATAM}
+  - {email: sam.okafor, name: "Sam Okafor", title: "Demand CoE Lead (routing queue owner)", function: COE}
+  - {email: julia.novak, name: "Julia Novak", title: "Demand CoE Analyst", function: COE}
+
+  - {email: dana.whitfield, name: "Dana Whitfield", title: "Finance Controller — Orthopaedics NA", function: FINANCE, franchise: Orthopaedics, region: NA}
+  - {email: lukas.brenner, name: "Lukas Brenner", title: "Finance Controller — Orthopaedics EMEA", function: FINANCE, franchise: Orthopaedics, region: EMEA,
+     ooo_from_days: -4, ooo_to_days: 9, delegate: sofia.marchetti}
+  - {email: sofia.marchetti, name: "Sofia Marchetti", title: "Finance Controller — Surgery EMEA", function: FINANCE, franchise: Surgery, region: EMEA}
+  - {email: marcus.hale, name: "Marcus Hale", title: "Finance Controller — Surgery NA", function: FINANCE, franchise: Surgery, region: NA}
+  - {email: mei.tan, name: "Mei Tan", title: "Finance Controller — International (APAC & LATAM)", function: FINANCE}
+  - {email: priya.raman, name: "Priya Raman", title: "Finance Controller — Cardiovascular", function: FINANCE, franchise: Cardiovascular}
+  - {email: henrik.olsen, name: "Henrik Olsen", title: "Former Finance Controller — Cardiovascular EMEA (moved to Treasury)", function: FINANCE,
+     franchise: Cardiovascular, region: EMEA, active: false}
+  - {email: carlos.medina, name: "Carlos Medina", title: "Finance Controller — Neurovascular", function: FINANCE, franchise: Neurovascular}
+  - {email: aisha.bello, name: "Aisha Bello", title: "Finance Controller — Vision", function: FINANCE, franchise: Vision}
+  - {email: elena.kovacs, name: "Elena Kovacs", title: "VP Finance — MedTech", function: FINANCE}
+
+  - {email: james.oconnor, name: "James O'Connor", title: "Trade Compliance — Americas North import", function: TRADE, region: NA}
+  - {email: annelies.devries, name: "Annelies de Vries", title: "Trade Compliance — EMEA import", function: TRADE, region: EMEA}
+  - {email: kenji.watanabe, name: "Kenji Watanabe", title: "Trade Compliance — APAC import", function: TRADE, region: APAC}
+  - {email: lucia.ferreira, name: "Lúcia Ferreira", title: "Trade Compliance — LATAM import", function: TRADE, region: LATAM}
+  - {email: rachel.stein, name: "Rachel Stein", title: "Global Trade Controls (export-controlled items)", function: TRADE, franchise: Cardiovascular}
+
+  - {email: tom.becker, name: "Tom Becker", title: "IBP Lead — Orthopaedics NA", function: IBP, franchise: Orthopaedics, region: NA}
+  - {email: ingrid.solberg, name: "Ingrid Solberg", title: "IBP Lead — Orthopaedics EMEA", function: IBP, franchise: Orthopaedics, region: EMEA}
+  - {email: grace.liu, name: "Grace Liu", title: "IBP Lead — International & Neurovascular", function: IBP}
+  - {email: nina.patel, name: "Nina Patel", title: "IBP Lead — Surgery", function: IBP, franchise: Surgery}
+  - {email: omar.haddad, name: "Omar Haddad", title: "IBP Lead — Cardiovascular", function: IBP, franchise: Cardiovascular}
+  - {email: rafael.costa, name: "Rafael Costa", title: "IBP Lead — Vision", function: IBP, franchise: Vision}
+
+# Resolution (app/backend/domain/routing.py): active rules of the stage whose franchise / source_region /
+# dest_region match ("*" = any) and min_value_usd <= value < max_value_usd (null = no upper bound);
+# order by priority ASC, then specificity DESC (non-wildcard dimensions + 1 if the value band is bounded),
+# then rule_id. Top two with equal priority + specificity but different approvers → AMBIGUOUS_RULES.
+routing_rules:
+  # ---- Finance: the P&L owner of the SHIPPING franchise and region
+  - {rule_id: RR-FIN-001, stage: FINANCE, franchise: Orthopaedics, source_region: NA, dest_region: "*", approver: dana.whitfield}
+  - {rule_id: RR-FIN-002, stage: FINANCE, franchise: Orthopaedics, source_region: EMEA, dest_region: "*", approver: lukas.brenner, backup: sofia.marchetti}
+  - {rule_id: RR-FIN-003, stage: FINANCE, franchise: Orthopaedics, source_region: APAC, dest_region: "*", approver: mei.tan}
+  - {rule_id: RR-FIN-004, stage: FINANCE, franchise: Orthopaedics, source_region: LATAM, dest_region: "*", approver: mei.tan}
+  - {rule_id: RR-FIN-005, stage: FINANCE, franchise: Surgery, source_region: NA, dest_region: "*", approver: marcus.hale}
+  - {rule_id: RR-FIN-006, stage: FINANCE, franchise: Surgery, source_region: EMEA, dest_region: "*", approver: sofia.marchetti}
+  - {rule_id: RR-FIN-007, stage: FINANCE, franchise: Surgery, source_region: APAC, dest_region: "*", approver: mei.tan}
+  - {rule_id: RR-FIN-008, stage: FINANCE, franchise: Surgery, source_region: LATAM, dest_region: "*", approver: mei.tan}
+  - {rule_id: RR-FIN-009, stage: FINANCE, franchise: Cardiovascular, source_region: NA, dest_region: "*", approver: priya.raman}
+  - {rule_id: RR-FIN-010, stage: FINANCE, franchise: Cardiovascular, source_region: EMEA, dest_region: "*", approver: henrik.olsen, backup: priya.raman,
+     notes: "Owner moved to Treasury in Q3 — rule never updated (legacy APPROVER_CHANGED_ROLE trap)"}
+  - {rule_id: RR-FIN-011, stage: FINANCE, franchise: Cardiovascular, source_region: "*", dest_region: "*", approver: priya.raman}
+  - {rule_id: RR-FIN-012, stage: FINANCE, franchise: Neurovascular, source_region: "*", dest_region: "*", approver: carlos.medina}
+  - {rule_id: RR-FIN-013, stage: FINANCE, franchise: Vision, source_region: NA, dest_region: "*", approver: aisha.bello}
+  - {rule_id: RR-FIN-014, stage: FINANCE, franchise: Vision, source_region: EMEA, dest_region: "*", approver: aisha.bello}
+  - {rule_id: RR-FIN-015, stage: FINANCE, franchise: Vision, source_region: APAC, dest_region: "*", approver: aisha.bello,
+     notes: "No LATAM rule for Vision — a gap the routing engine reports"}
+  - {rule_id: RR-FIN-020, stage: FINANCE, franchise: "*", source_region: "*", dest_region: "*", min_value_usd: 400000, approver: elena.kovacs, priority: 10,
+     notes: "Delegation of authority: any transfer ≥ $400k needs the VP Finance"}
+  # ---- Trade compliance: the IMPORTING region (registration, HS code, incoterms)
+  - {rule_id: RR-TRD-001, stage: TRADE, franchise: "*", source_region: "*", dest_region: NA, approver: james.oconnor}
+  - {rule_id: RR-TRD-002, stage: TRADE, franchise: "*", source_region: "*", dest_region: EMEA, approver: annelies.devries}
+  - {rule_id: RR-TRD-003, stage: TRADE, franchise: "*", source_region: "*", dest_region: APAC, approver: kenji.watanabe}
+  - {rule_id: RR-TRD-004, stage: TRADE, franchise: "*", source_region: "*", dest_region: LATAM, approver: lucia.ferreira}
+  - {rule_id: RR-TRD-010, stage: TRADE, franchise: Cardiovascular, source_region: "*", dest_region: "*", approver: rachel.stein, priority: 50,
+     notes: "Cardiovascular mapping hardware carries an export class — Global Trade Controls reviews every move"}
+  # ---- IBP: the planner of the RECEIVING franchise and region
+  - {rule_id: RR-IBP-001, stage: IBP, franchise: Orthopaedics, source_region: "*", dest_region: NA, approver: tom.becker}
+  - {rule_id: RR-IBP-002, stage: IBP, franchise: Orthopaedics, source_region: "*", dest_region: EMEA, approver: ingrid.solberg}
+  - {rule_id: RR-IBP-003, stage: IBP, franchise: Orthopaedics, source_region: "*", dest_region: "*", approver: grace.liu}
+  - {rule_id: RR-IBP-004, stage: IBP, franchise: Surgery, source_region: "*", dest_region: "*", approver: nina.patel}
+  - {rule_id: RR-IBP-005, stage: IBP, franchise: Surgery, source_region: "*", dest_region: EMEA, approver: ingrid.solberg,
+     notes: "Added during the EMEA reorg; overlaps RR-IBP-006 (ambiguous)"}
+  - {rule_id: RR-IBP-006, stage: IBP, franchise: Surgery, source_region: "*", dest_region: EMEA, approver: nina.patel}
+  - {rule_id: RR-IBP-007, stage: IBP, franchise: Cardiovascular, source_region: "*", dest_region: "*", approver: omar.haddad}
+  - {rule_id: RR-IBP-008, stage: IBP, franchise: Neurovascular, source_region: "*", dest_region: "*", approver: grace.liu}
+  - {rule_id: RR-IBP-009, stage: IBP, franchise: Vision, source_region: "*", dest_region: "*", approver: rafael.costa}
+
+# Transfer waves = two-week "sprints" (Monday start) relative to the seed day: one closed, the active one, two planned.
+waves:
+  length_days: 14
+  capacity_value_usd: 4500000
+  capacity_requests: 22
+  goals:
+    closed: "Clear Q4 expiry-risk Orthopaedics stock from Memphis into Venlo"
+    active: "Ship the NA → EMEA backlog before the December freeze"
+    planned_1: "APAC & LATAM rebalancing (registration checks first)"
+    planned_2: "January cycle-count true-up"

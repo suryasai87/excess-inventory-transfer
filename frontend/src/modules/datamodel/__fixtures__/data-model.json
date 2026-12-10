@@ -1,0 +1,3701 @@
+{
+ "schemas": [
+  {
+   "name": "excess_inventory",
+   "store": "uc",
+   "full_name": "main.excess_inventory",
+   "comment": "Unity Catalog medallion: bronze → silver → gold."
+  },
+  {
+   "name": "excess_inventory_serving",
+   "store": "lakebase",
+   "full_name": "excess_inventory_serving",
+   "comment": "Gold tables synced into Lakebase (read-only)."
+  },
+  {
+   "name": "eit",
+   "store": "lakebase",
+   "full_name": "eit",
+   "comment": "The workflow system of record, owned by the app."
+  }
+ ],
+ "tables": [
+  {
+   "name": "bronze_location_master",
+   "schema": "excess_inventory",
+   "layer": "bronze",
+   "comment": "Distribution centers and hubs of the inter-company network (synthetic extract of the ERP plant master).",
+   "primary_key": [
+    "location_id"
+   ],
+   "columns": [
+    {
+     "name": "location_id",
+     "type": "STRING",
+     "comment": "Location code, e.g. US-MEM (country-site)",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "location_name",
+     "type": "STRING",
+     "comment": "Location display name",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "country",
+     "type": "STRING",
+     "comment": "ISO country code",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "region",
+     "type": "STRING",
+     "comment": "Commercial region: NA, EMEA, APAC, LATAM",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "location_type",
+     "type": "STRING",
+     "comment": "DC (distribution center) or HUB (regional hub)",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "erp_plant",
+     "type": "STRING",
+     "comment": "ERP plant code used on the stock transport order",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "company_code",
+     "type": "STRING",
+     "comment": "Legal entity / company code that owns the stock",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "bronze_material_master",
+   "schema": "excess_inventory",
+   "layer": "bronze",
+   "comment": "Saleable SKUs with franchise, family, standard cost, shelf life and trade attributes (synthetic).",
+   "primary_key": [
+    "sku"
+   ],
+   "columns": [
+    {
+     "name": "sku",
+     "type": "STRING",
+     "comment": "Material number",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "product_name",
+     "type": "STRING",
+     "comment": "Material description",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "franchise",
+     "type": "STRING",
+     "comment": "Business franchise that owns the P&L: Orthopaedics, Surgery, Cardiovascular, Neurovascular, Vision",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "product_family",
+     "type": "STRING",
+     "comment": "Product family within the franchise",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "uom",
+     "type": "STRING",
+     "comment": "Base unit of measure",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "unit_cost_usd",
+     "type": "DOUBLE",
+     "comment": "Standard cost per unit in USD",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "shelf_life_months",
+     "type": "INT",
+     "comment": "Total shelf life from manufacture, months",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "hs_code",
+     "type": "STRING",
+     "comment": "Harmonized System tariff code (6 digits)",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "export_control",
+     "type": "STRING",
+     "comment": "Export classification: EAR99 or a controlled class",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "target_dos_days",
+     "type": "INT",
+     "comment": "Target days of supply a location should hold",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "bronze_inventory_snapshot",
+   "schema": "excess_inventory",
+   "layer": "bronze",
+   "comment": "Batch-level unrestricted stock per location and SKU on the snapshot date (synthetic ERP stock extract).",
+   "primary_key": [
+    "snapshot_date",
+    "location_id",
+    "sku",
+    "batch"
+   ],
+   "columns": [
+    {
+     "name": "snapshot_date",
+     "type": "DATE",
+     "comment": "Stock snapshot date",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "location_id",
+     "type": "STRING",
+     "comment": "Location holding the stock",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "sku",
+     "type": "STRING",
+     "comment": "Material number",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "batch",
+     "type": "STRING",
+     "comment": "Batch / lot number",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "on_hand_units",
+     "type": "INT",
+     "comment": "Unrestricted units in the batch",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "expiry_date",
+     "type": "DATE",
+     "comment": "Batch expiry date",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "bronze_demand_forecast",
+   "schema": "excess_inventory",
+   "layer": "bronze",
+   "comment": "Consensus demand forecast per location, SKU and month from the planning system (synthetic).",
+   "primary_key": [
+    "location_id",
+    "sku",
+    "forecast_month"
+   ],
+   "columns": [
+    {
+     "name": "location_id",
+     "type": "STRING",
+     "comment": "Location the demand ships from",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "sku",
+     "type": "STRING",
+     "comment": "Material number",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "forecast_month",
+     "type": "DATE",
+     "comment": "First day of the forecast month",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "forecast_units",
+     "type": "INT",
+     "comment": "Consensus forecast units for the month",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "bronze_product_registration",
+   "schema": "excess_inventory",
+   "layer": "bronze",
+   "comment": "Regulatory registration status of each SKU per country — an unregistered destination blocks a transfer at Trade review.",
+   "primary_key": [
+    "sku",
+    "country"
+   ],
+   "columns": [
+    {
+     "name": "sku",
+     "type": "STRING",
+     "comment": "Material number",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "country",
+     "type": "STRING",
+     "comment": "ISO country code",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "registered",
+     "type": "BOOLEAN",
+     "comment": "True when the SKU may be sold / imported in the country",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "bronze_lane_cost",
+   "schema": "excess_inventory",
+   "layer": "bronze",
+   "comment": "Freight, duty and lead time assumptions per region-to-region lane (synthetic logistics rate card).",
+   "primary_key": [
+    "source_region",
+    "dest_region"
+   ],
+   "columns": [
+    {
+     "name": "source_region",
+     "type": "STRING",
+     "comment": "Shipping region",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "dest_region",
+     "type": "STRING",
+     "comment": "Receiving region",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "freight_pct",
+     "type": "DOUBLE",
+     "comment": "Freight cost as a share of goods value",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "duty_pct",
+     "type": "DOUBLE",
+     "comment": "Import duty and fees as a share of goods value",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "lead_time_days",
+     "type": "INT",
+     "comment": "Door-to-door lead time in days",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "bronze_transfer_history",
+   "schema": "excess_inventory",
+   "layer": "bronze",
+   "comment": "Closed transfer requests from the legacy email/workflow process, 18 months (synthetic) — the baseline the app is measured against.",
+   "primary_key": [
+    "legacy_request_id"
+   ],
+   "columns": [
+    {
+     "name": "legacy_request_id",
+     "type": "STRING",
+     "comment": "Legacy request number",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "submitted_at",
+     "type": "TIMESTAMP",
+     "comment": "When the request was submitted",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "closed_at",
+     "type": "TIMESTAMP",
+     "comment": "When the request reached a final outcome",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "sku",
+     "type": "STRING",
+     "comment": "Material number",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "franchise",
+     "type": "STRING",
+     "comment": "Franchise",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "source_location",
+     "type": "STRING",
+     "comment": "Shipping location",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "dest_location",
+     "type": "STRING",
+     "comment": "Receiving location",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "source_region",
+     "type": "STRING",
+     "comment": "Shipping region",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "dest_region",
+     "type": "STRING",
+     "comment": "Receiving region",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "value_usd",
+     "type": "DOUBLE",
+     "comment": "Goods value of the request",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "finance_days",
+     "type": "DOUBLE",
+     "comment": "Days spent in Finance review",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "trade_days",
+     "type": "DOUBLE",
+     "comment": "Days spent in Trade review",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "ibp_days",
+     "type": "DOUBLE",
+     "comment": "Days spent in IBP review",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "misrouted",
+     "type": "BOOLEAN",
+     "comment": "True when at least one approval went to the wrong person first",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "misroute_stage",
+     "type": "STRING",
+     "comment": "Stage of the first misroute (FINANCE, TRADE, IBP) or null",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "misroute_cause",
+     "type": "STRING",
+     "comment": "WRONG_FRANCHISE_OWNER, APPROVER_CHANGED_ROLE, OUT_OF_OFFICE, VALUE_THRESHOLD or null",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "misroute_delay_days",
+     "type": "DOUBLE",
+     "comment": "Days lost to misrouting",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "info_loops",
+     "type": "INT",
+     "comment": "Times an approver asked for more context by email",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "outcome",
+     "type": "STRING",
+     "comment": "EXECUTED, REJECTED, EXPIRED_WHILE_WAITING or WITHDRAWN",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "silver_inventory_position",
+   "schema": "excess_inventory",
+   "layer": "silver",
+   "comment": "Location × SKU position: on hand, forward demand, days of supply against target, earliest expiry.",
+   "primary_key": [
+    "location_id",
+    "sku"
+   ],
+   "columns": [
+    {
+     "name": "location_id",
+     "type": "STRING",
+     "comment": "Location",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "region",
+     "type": "STRING",
+     "comment": "Region of the location",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "sku",
+     "type": "STRING",
+     "comment": "Material number",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "franchise",
+     "type": "STRING",
+     "comment": "Franchise",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "product_family",
+     "type": "STRING",
+     "comment": "Product family",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "on_hand_units",
+     "type": "INT",
+     "comment": "Unrestricted units on hand",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "monthly_demand_units",
+     "type": "DOUBLE",
+     "comment": "Average forecast units per month, next 3 months",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "days_of_supply",
+     "type": "DOUBLE",
+     "comment": "On hand ÷ daily forecast demand",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "target_dos_days",
+     "type": "INT",
+     "comment": "Target days of supply",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "earliest_expiry",
+     "type": "DATE",
+     "comment": "Earliest batch expiry at the location",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "months_to_expiry",
+     "type": "DOUBLE",
+     "comment": "Months from the snapshot to the earliest expiry",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "unit_cost_usd",
+     "type": "DOUBLE",
+     "comment": "Standard cost per unit",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "silver_transfer_history",
+   "schema": "excess_inventory",
+   "layer": "silver",
+   "comment": "Legacy transfer history conformed: cycle time, month and stage durations.",
+   "primary_key": [
+    "legacy_request_id"
+   ],
+   "columns": [
+    {
+     "name": "legacy_request_id",
+     "type": "STRING",
+     "comment": "Legacy request number",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "month",
+     "type": "DATE",
+     "comment": "Submission month",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "franchise",
+     "type": "STRING",
+     "comment": "Franchise",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "lane",
+     "type": "STRING",
+     "comment": "Region lane, e.g. NA→EMEA",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "value_usd",
+     "type": "DOUBLE",
+     "comment": "Goods value",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "cycle_days",
+     "type": "DOUBLE",
+     "comment": "Submission to final approval decision, days",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "finance_days",
+     "type": "DOUBLE",
+     "comment": "Days in Finance review",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "trade_days",
+     "type": "DOUBLE",
+     "comment": "Days in Trade review",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "ibp_days",
+     "type": "DOUBLE",
+     "comment": "Days in IBP review",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "misrouted",
+     "type": "BOOLEAN",
+     "comment": "At least one misroute",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "misroute_stage",
+     "type": "STRING",
+     "comment": "Stage of the first misroute",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "misroute_cause",
+     "type": "STRING",
+     "comment": "Root cause of the misroute",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "misroute_delay_days",
+     "type": "DOUBLE",
+     "comment": "Days lost to misrouting",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "info_loops",
+     "type": "INT",
+     "comment": "Email info-request loops",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "outcome",
+     "type": "STRING",
+     "comment": "Final outcome",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "gold_excess_position",
+   "schema": "excess_inventory",
+   "layer": "gold",
+   "comment": "Excess inventory per location and SKU above target days of supply, with expiry risk and value.",
+   "primary_key": [
+    "position_id"
+   ],
+   "columns": [
+    {
+     "name": "position_id",
+     "type": "STRING",
+     "comment": "location_id|sku",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "location_id",
+     "type": "STRING",
+     "comment": "Location holding the excess",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "location_name",
+     "type": "STRING",
+     "comment": "Location name",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "region",
+     "type": "STRING",
+     "comment": "Region",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "sku",
+     "type": "STRING",
+     "comment": "Material number",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "product_name",
+     "type": "STRING",
+     "comment": "Material description",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "franchise",
+     "type": "STRING",
+     "comment": "Franchise",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "product_family",
+     "type": "STRING",
+     "comment": "Product family",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "on_hand_units",
+     "type": "INT",
+     "comment": "Units on hand",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "monthly_demand_units",
+     "type": "DOUBLE",
+     "comment": "Forecast units per month",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "days_of_supply",
+     "type": "DOUBLE",
+     "comment": "Days of supply on hand",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "target_dos_days",
+     "type": "INT",
+     "comment": "Target days of supply",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "excess_units",
+     "type": "INT",
+     "comment": "Units above target days of supply",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "excess_value_usd",
+     "type": "DOUBLE",
+     "comment": "Excess units × standard cost",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "months_to_expiry",
+     "type": "DOUBLE",
+     "comment": "Months to the earliest batch expiry",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "risk_bucket",
+     "type": "STRING",
+     "comment": "EXPIRY_RISK, SLOW_MOVING or OVERSTOCK",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "as_of",
+     "type": "DATE",
+     "comment": "Snapshot date",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "gold_excess_position",
+   "schema": "excess_inventory_serving",
+   "layer": "lakebase_serving",
+   "comment": "Read-only SNAPSHOT synced copy of excess_inventory.gold_excess_position for millisecond reads. Excess inventory per location and SKU above target days of supply, with expiry risk and value.",
+   "primary_key": [
+    "position_id"
+   ],
+   "columns": [
+    {
+     "name": "position_id",
+     "type": "STRING",
+     "comment": "location_id|sku",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "location_id",
+     "type": "STRING",
+     "comment": "Location holding the excess",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "location_name",
+     "type": "STRING",
+     "comment": "Location name",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "region",
+     "type": "STRING",
+     "comment": "Region",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "sku",
+     "type": "STRING",
+     "comment": "Material number",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "product_name",
+     "type": "STRING",
+     "comment": "Material description",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "franchise",
+     "type": "STRING",
+     "comment": "Franchise",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "product_family",
+     "type": "STRING",
+     "comment": "Product family",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "on_hand_units",
+     "type": "INT",
+     "comment": "Units on hand",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "monthly_demand_units",
+     "type": "DOUBLE",
+     "comment": "Forecast units per month",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "days_of_supply",
+     "type": "DOUBLE",
+     "comment": "Days of supply on hand",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "target_dos_days",
+     "type": "INT",
+     "comment": "Target days of supply",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "excess_units",
+     "type": "INT",
+     "comment": "Units above target days of supply",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "excess_value_usd",
+     "type": "DOUBLE",
+     "comment": "Excess units × standard cost",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "months_to_expiry",
+     "type": "DOUBLE",
+     "comment": "Months to the earliest batch expiry",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "risk_bucket",
+     "type": "STRING",
+     "comment": "EXPIRY_RISK, SLOW_MOVING or OVERSTOCK",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "as_of",
+     "type": "DATE",
+     "comment": "Snapshot date",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "gold_transfer_opportunity",
+   "schema": "excess_inventory",
+   "layer": "gold",
+   "comment": "Recommended cross-region moves: excess at a source matched to a shortfall at a destination, with landed cost and write-off avoided.",
+   "primary_key": [
+    "opportunity_id"
+   ],
+   "columns": [
+    {
+     "name": "opportunity_id",
+     "type": "STRING",
+     "comment": "OPP-<n>",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "sku",
+     "type": "STRING",
+     "comment": "Material number",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "product_name",
+     "type": "STRING",
+     "comment": "Material description",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "franchise",
+     "type": "STRING",
+     "comment": "Franchise",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "product_family",
+     "type": "STRING",
+     "comment": "Product family",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "source_location",
+     "type": "STRING",
+     "comment": "Location with excess",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "source_region",
+     "type": "STRING",
+     "comment": "Region of the source",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "dest_location",
+     "type": "STRING",
+     "comment": "Location with a shortfall",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "dest_region",
+     "type": "STRING",
+     "comment": "Region of the destination",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "transferable_units",
+     "type": "INT",
+     "comment": "min(source excess, destination shortfall)",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "unit_cost_usd",
+     "type": "DOUBLE",
+     "comment": "Standard cost per unit",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "value_usd",
+     "type": "DOUBLE",
+     "comment": "transferable_units × unit cost",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "source_days_of_supply",
+     "type": "DOUBLE",
+     "comment": "Days of supply at the source",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "dest_days_of_supply",
+     "type": "DOUBLE",
+     "comment": "Days of supply at the destination before the move",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "months_to_expiry",
+     "type": "DOUBLE",
+     "comment": "Months to the earliest batch expiry at the source",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "freight_est_usd",
+     "type": "DOUBLE",
+     "comment": "Estimated freight",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "duty_est_usd",
+     "type": "DOUBLE",
+     "comment": "Estimated import duty and fees",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "write_off_avoided_usd",
+     "type": "DOUBLE",
+     "comment": "Estimated write-off / obsolescence avoided",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "net_benefit_usd",
+     "type": "DOUBLE",
+     "comment": "write_off_avoided − freight − duty",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "lead_time_days",
+     "type": "INT",
+     "comment": "Lane lead time",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "registered_in_dest",
+     "type": "BOOLEAN",
+     "comment": "SKU registered in the destination country (false = Trade will block)",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "export_control",
+     "type": "STRING",
+     "comment": "Export classification of the SKU",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "score",
+     "type": "DOUBLE",
+     "comment": "Ranking score 0–100 (benefit, urgency, compliance)",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "rationale",
+     "type": "STRING",
+     "comment": "Plain-language reason for the move",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "as_of",
+     "type": "DATE",
+     "comment": "Snapshot date",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "gold_transfer_opportunity",
+   "schema": "excess_inventory_serving",
+   "layer": "lakebase_serving",
+   "comment": "Read-only SNAPSHOT synced copy of excess_inventory.gold_transfer_opportunity for millisecond reads. Recommended cross-region moves: excess at a source matched to a shortfall at a destination, with landed cost and write-off avoided.",
+   "primary_key": [
+    "opportunity_id"
+   ],
+   "columns": [
+    {
+     "name": "opportunity_id",
+     "type": "STRING",
+     "comment": "OPP-<n>",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "sku",
+     "type": "STRING",
+     "comment": "Material number",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "product_name",
+     "type": "STRING",
+     "comment": "Material description",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "franchise",
+     "type": "STRING",
+     "comment": "Franchise",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "product_family",
+     "type": "STRING",
+     "comment": "Product family",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "source_location",
+     "type": "STRING",
+     "comment": "Location with excess",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "source_region",
+     "type": "STRING",
+     "comment": "Region of the source",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "dest_location",
+     "type": "STRING",
+     "comment": "Location with a shortfall",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "dest_region",
+     "type": "STRING",
+     "comment": "Region of the destination",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "transferable_units",
+     "type": "INT",
+     "comment": "min(source excess, destination shortfall)",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "unit_cost_usd",
+     "type": "DOUBLE",
+     "comment": "Standard cost per unit",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "value_usd",
+     "type": "DOUBLE",
+     "comment": "transferable_units × unit cost",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "source_days_of_supply",
+     "type": "DOUBLE",
+     "comment": "Days of supply at the source",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "dest_days_of_supply",
+     "type": "DOUBLE",
+     "comment": "Days of supply at the destination before the move",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "months_to_expiry",
+     "type": "DOUBLE",
+     "comment": "Months to the earliest batch expiry at the source",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "freight_est_usd",
+     "type": "DOUBLE",
+     "comment": "Estimated freight",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "duty_est_usd",
+     "type": "DOUBLE",
+     "comment": "Estimated import duty and fees",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "write_off_avoided_usd",
+     "type": "DOUBLE",
+     "comment": "Estimated write-off / obsolescence avoided",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "net_benefit_usd",
+     "type": "DOUBLE",
+     "comment": "write_off_avoided − freight − duty",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "lead_time_days",
+     "type": "INT",
+     "comment": "Lane lead time",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "registered_in_dest",
+     "type": "BOOLEAN",
+     "comment": "SKU registered in the destination country (false = Trade will block)",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "export_control",
+     "type": "STRING",
+     "comment": "Export classification of the SKU",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "score",
+     "type": "DOUBLE",
+     "comment": "Ranking score 0–100 (benefit, urgency, compliance)",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "rationale",
+     "type": "STRING",
+     "comment": "Plain-language reason for the move",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "as_of",
+     "type": "DATE",
+     "comment": "Snapshot date",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "gold_lane_summary",
+   "schema": "excess_inventory",
+   "layer": "gold",
+   "comment": "Opportunity totals per region-to-region lane.",
+   "primary_key": [
+    "lane"
+   ],
+   "columns": [
+    {
+     "name": "lane",
+     "type": "STRING",
+     "comment": "Lane, e.g. NA→EMEA",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "source_region",
+     "type": "STRING",
+     "comment": "Shipping region",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "dest_region",
+     "type": "STRING",
+     "comment": "Receiving region",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "opportunities",
+     "type": "INT",
+     "comment": "Number of opportunities",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "value_usd",
+     "type": "DOUBLE",
+     "comment": "Goods value",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "net_benefit_usd",
+     "type": "DOUBLE",
+     "comment": "Net benefit",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "lead_time_days",
+     "type": "INT",
+     "comment": "Lane lead time",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "gold_lane_summary",
+   "schema": "excess_inventory_serving",
+   "layer": "lakebase_serving",
+   "comment": "Read-only SNAPSHOT synced copy of excess_inventory.gold_lane_summary for millisecond reads. Opportunity totals per region-to-region lane.",
+   "primary_key": [
+    "lane"
+   ],
+   "columns": [
+    {
+     "name": "lane",
+     "type": "STRING",
+     "comment": "Lane, e.g. NA→EMEA",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "source_region",
+     "type": "STRING",
+     "comment": "Shipping region",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "dest_region",
+     "type": "STRING",
+     "comment": "Receiving region",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "opportunities",
+     "type": "INT",
+     "comment": "Number of opportunities",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "value_usd",
+     "type": "DOUBLE",
+     "comment": "Goods value",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "net_benefit_usd",
+     "type": "DOUBLE",
+     "comment": "Net benefit",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "lead_time_days",
+     "type": "INT",
+     "comment": "Lane lead time",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "gold_cycle_time_monthly",
+   "schema": "excess_inventory",
+   "layer": "gold",
+   "comment": "Legacy process baseline per month: cycle time, stage durations, misroute rate and value lost while waiting.",
+   "primary_key": [
+    "month"
+   ],
+   "columns": [
+    {
+     "name": "month",
+     "type": "DATE",
+     "comment": "Submission month",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "requests",
+     "type": "INT",
+     "comment": "Requests submitted",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "avg_cycle_days",
+     "type": "DOUBLE",
+     "comment": "Average submission → decision days",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "p90_cycle_days",
+     "type": "DOUBLE",
+     "comment": "90th percentile cycle days",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "avg_finance_days",
+     "type": "DOUBLE",
+     "comment": "Average days in Finance",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "avg_trade_days",
+     "type": "DOUBLE",
+     "comment": "Average days in Trade",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "avg_ibp_days",
+     "type": "DOUBLE",
+     "comment": "Average days in IBP",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "misroute_rate",
+     "type": "DOUBLE",
+     "comment": "Share of requests misrouted at least once",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "misroute_delay_days",
+     "type": "DOUBLE",
+     "comment": "Total days lost to misrouting",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "expired_value_usd",
+     "type": "DOUBLE",
+     "comment": "Value that expired while the request waited",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "gold_cycle_time_monthly",
+   "schema": "excess_inventory_serving",
+   "layer": "lakebase_serving",
+   "comment": "Read-only SNAPSHOT synced copy of excess_inventory.gold_cycle_time_monthly for millisecond reads. Legacy process baseline per month: cycle time, stage durations, misroute rate and value lost while waiting.",
+   "primary_key": [
+    "month"
+   ],
+   "columns": [
+    {
+     "name": "month",
+     "type": "DATE",
+     "comment": "Submission month",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "requests",
+     "type": "INT",
+     "comment": "Requests submitted",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "avg_cycle_days",
+     "type": "DOUBLE",
+     "comment": "Average submission → decision days",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "p90_cycle_days",
+     "type": "DOUBLE",
+     "comment": "90th percentile cycle days",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "avg_finance_days",
+     "type": "DOUBLE",
+     "comment": "Average days in Finance",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "avg_trade_days",
+     "type": "DOUBLE",
+     "comment": "Average days in Trade",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "avg_ibp_days",
+     "type": "DOUBLE",
+     "comment": "Average days in IBP",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "misroute_rate",
+     "type": "DOUBLE",
+     "comment": "Share of requests misrouted at least once",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "misroute_delay_days",
+     "type": "DOUBLE",
+     "comment": "Total days lost to misrouting",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "expired_value_usd",
+     "type": "DOUBLE",
+     "comment": "Value that expired while the request waited",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "gold_misroute_causes",
+   "schema": "excess_inventory",
+   "layer": "gold",
+   "comment": "Why legacy approvals went to the wrong person: count, share and delay per stage and cause.",
+   "primary_key": [
+    "stage",
+    "cause"
+   ],
+   "columns": [
+    {
+     "name": "stage",
+     "type": "STRING",
+     "comment": "FINANCE, TRADE or IBP",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "cause",
+     "type": "STRING",
+     "comment": "Misroute cause",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "misroutes",
+     "type": "INT",
+     "comment": "Misrouted requests",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "share",
+     "type": "DOUBLE",
+     "comment": "Share of all misroutes",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "avg_delay_days",
+     "type": "DOUBLE",
+     "comment": "Average days lost per misroute",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "gold_misroute_causes",
+   "schema": "excess_inventory_serving",
+   "layer": "lakebase_serving",
+   "comment": "Read-only SNAPSHOT synced copy of excess_inventory.gold_misroute_causes for millisecond reads. Why legacy approvals went to the wrong person: count, share and delay per stage and cause.",
+   "primary_key": [
+    "stage",
+    "cause"
+   ],
+   "columns": [
+    {
+     "name": "stage",
+     "type": "STRING",
+     "comment": "FINANCE, TRADE or IBP",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "cause",
+     "type": "STRING",
+     "comment": "Misroute cause",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "misroutes",
+     "type": "INT",
+     "comment": "Misrouted requests",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "share",
+     "type": "DOUBLE",
+     "comment": "Share of all misroutes",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "avg_delay_days",
+     "type": "DOUBLE",
+     "comment": "Average days lost per misroute",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "person",
+   "schema": "eit",
+   "layer": "lakebase_app",
+   "comment": "People directory: approvers, planners and the CoE; out-of-office dates and delegates drive routing.",
+   "primary_key": [
+    "email"
+   ],
+   "columns": [
+    {
+     "name": "email",
+     "type": "TEXT",
+     "comment": "Lower-case email, the person key",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "display_name",
+     "type": "TEXT",
+     "comment": "Name shown in the app",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "title",
+     "type": "TEXT",
+     "comment": "Job title",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "function",
+     "type": "TEXT",
+     "comment": "DEMAND, COE, FINANCE, TRADE or IBP",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "franchise",
+     "type": "TEXT",
+     "comment": "Franchise the person covers, if any",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "region",
+     "type": "TEXT",
+     "comment": "Region the person covers, if any",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "active",
+     "type": "BOOLEAN",
+     "comment": "False when the person left the role",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "ooo_from",
+     "type": "DATE",
+     "comment": "Out of office from",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "ooo_to",
+     "type": "DATE",
+     "comment": "Out of office until",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "delegate_email",
+     "type": "TEXT",
+     "comment": "Who approves while away",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "is_synthetic",
+     "type": "BOOLEAN",
+     "comment": "Seeded demo person",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "avatar_hue",
+     "type": "INTEGER",
+     "comment": "Avatar colour",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Created",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "updated_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Last change",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "routing_rule",
+   "schema": "eit",
+   "layer": "lakebase_app",
+   "comment": "Business-authored routing rules: franchise × region × value band → approver, with backup, SLA and priority.",
+   "primary_key": [
+    "rule_id"
+   ],
+   "columns": [
+    {
+     "name": "rule_id",
+     "type": "TEXT",
+     "comment": "RR-<stage>-<n>",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "stage",
+     "type": "TEXT",
+     "comment": "FINANCE, TRADE or IBP",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "franchise",
+     "type": "TEXT",
+     "comment": "Franchise or *",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "source_region",
+     "type": "TEXT",
+     "comment": "Shipping region or *",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "dest_region",
+     "type": "TEXT",
+     "comment": "Receiving region or *",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "min_value_usd",
+     "type": "NUMERIC(14,2)",
+     "comment": "Lower value bound (inclusive)",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "max_value_usd",
+     "type": "NUMERIC(14,2)",
+     "comment": "Upper value bound (exclusive), null = none",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "approver_email",
+     "type": "TEXT",
+     "comment": "Approver",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "backup_email",
+     "type": "TEXT",
+     "comment": "Backup approver",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "sla_hours",
+     "type": "INTEGER",
+     "comment": "Decision SLA in hours",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "priority",
+     "type": "INTEGER",
+     "comment": "Lower wins",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "active",
+     "type": "BOOLEAN",
+     "comment": "Rule in force",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "notes",
+     "type": "TEXT",
+     "comment": "Why the rule exists",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "version",
+     "type": "INTEGER",
+     "comment": "Optimistic-lock version",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "updated_by",
+     "type": "TEXT",
+     "comment": "Last editor",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "updated_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Last change",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "routing_rule_version",
+   "schema": "eit",
+   "layer": "lakebase_app",
+   "comment": "Append-only history of every routing-rule change with who, when and why.",
+   "primary_key": [
+    "rule_id",
+    "version"
+   ],
+   "columns": [
+    {
+     "name": "rule_id",
+     "type": "TEXT",
+     "comment": "Rule",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "version",
+     "type": "INTEGER",
+     "comment": "Version number",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "snapshot",
+     "type": "JSONB",
+     "comment": "The rule as of this version",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "changed_by",
+     "type": "TEXT",
+     "comment": "Acting identity",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "real_user",
+     "type": "TEXT",
+     "comment": "Signed-in user",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "changed_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "When",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "comment": "Required reason",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "transfer_wave",
+   "schema": "eit",
+   "layer": "lakebase_app",
+   "comment": "Two-week transfer waves (sprints) with goal and capacity; at most one ACTIVE.",
+   "primary_key": [
+    "wave_id"
+   ],
+   "columns": [
+    {
+     "name": "wave_id",
+     "type": "TEXT",
+     "comment": "Wave id",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "name",
+     "type": "TEXT",
+     "comment": "Wave name",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "start_date",
+     "type": "DATE",
+     "comment": "First day",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "end_date",
+     "type": "DATE",
+     "comment": "Last day",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "comment": "PLANNED, ACTIVE or CLOSED",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "goal",
+     "type": "TEXT",
+     "comment": "Wave goal",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "capacity_value_usd",
+     "type": "NUMERIC(14,2)",
+     "comment": "Value capacity",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "capacity_requests",
+     "type": "INTEGER",
+     "comment": "Request capacity",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "created_by",
+     "type": "TEXT",
+     "comment": "Creator",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Created",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "updated_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Last change",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "transfer_request",
+   "schema": "eit",
+   "layer": "lakebase_app",
+   "comment": "Cross-region transfer requests: the workflow system of record.",
+   "primary_key": [
+    "request_id"
+   ],
+   "columns": [
+    {
+     "name": "request_id",
+     "type": "TEXT",
+     "comment": "XFER-<n>",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "title",
+     "type": "TEXT",
+     "comment": "Title",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "opportunity_id",
+     "type": "TEXT",
+     "comment": "Source opportunity, if any",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "sku",
+     "type": "TEXT",
+     "comment": "Material number",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "product_name",
+     "type": "TEXT",
+     "comment": "Material description",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "franchise",
+     "type": "TEXT",
+     "comment": "Franchise",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "product_family",
+     "type": "TEXT",
+     "comment": "Product family",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "source_location",
+     "type": "TEXT",
+     "comment": "Shipping location",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "source_region",
+     "type": "TEXT",
+     "comment": "Shipping region",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "dest_location",
+     "type": "TEXT",
+     "comment": "Receiving location",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "dest_region",
+     "type": "TEXT",
+     "comment": "Receiving region",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "quantity",
+     "type": "INTEGER",
+     "comment": "Units to move",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "unit_cost_usd",
+     "type": "NUMERIC(14,2)",
+     "comment": "Standard cost",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "value_usd",
+     "type": "NUMERIC(14,2)",
+     "comment": "Goods value",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "freight_est_usd",
+     "type": "NUMERIC(14,2)",
+     "comment": "Freight estimate",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "duty_est_usd",
+     "type": "NUMERIC(14,2)",
+     "comment": "Duty estimate",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "write_off_avoided_usd",
+     "type": "NUMERIC(14,2)",
+     "comment": "Write-off avoided",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "net_benefit_usd",
+     "type": "NUMERIC(14,2)",
+     "comment": "Net benefit",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "months_to_expiry",
+     "type": "NUMERIC(14,2)",
+     "comment": "Months to expiry",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "registered_in_dest",
+     "type": "BOOLEAN",
+     "comment": "Registered at destination",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "export_control",
+     "type": "TEXT",
+     "comment": "Export class",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "priority",
+     "type": "TEXT",
+     "comment": "LOW, MEDIUM, HIGH or CRITICAL",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "need_by_date",
+     "type": "DATE",
+     "comment": "Need-by date",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "justification",
+     "type": "TEXT",
+     "comment": "Why the move",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "comment": "Workflow status",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "current_stage",
+     "type": "TEXT",
+     "comment": "Stage under review",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "wave_id",
+     "type": "TEXT",
+     "comment": "Wave",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "requester_email",
+     "type": "TEXT",
+     "comment": "Requester",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Created",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "submitted_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Submitted",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "approved_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "IBP approved",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "completed_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Received / closed",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "updated_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Last change",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "version",
+     "type": "INTEGER",
+     "comment": "Optimistic-lock version",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "tags",
+     "type": "TEXT[]",
+     "comment": "Tags",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "approval_step",
+   "schema": "eit",
+   "layer": "lakebase_app",
+   "comment": "One row per request and stage: assignee, how it was routed, SLA and decision.",
+   "primary_key": [
+    "step_id"
+   ],
+   "columns": [
+    {
+     "name": "step_id",
+     "type": "BIGINT",
+     "comment": "Step id",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "request_id",
+     "type": "TEXT",
+     "comment": "Request",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "stage",
+     "type": "TEXT",
+     "comment": "FINANCE, TRADE or IBP",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "seq",
+     "type": "INTEGER",
+     "comment": "1, 2, 3",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "assignee_email",
+     "type": "TEXT",
+     "comment": "Current assignee",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "original_assignee_email",
+     "type": "TEXT",
+     "comment": "First assignee",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "assigned_via",
+     "type": "TEXT",
+     "comment": "rule, delegate_ooo, backup_inactive, fallback_queue, reroute or override",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "rule_id",
+     "type": "TEXT",
+     "comment": "Winning rule",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "rule_version",
+     "type": "INTEGER",
+     "comment": "Rule version used",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "routing_warnings",
+     "type": "TEXT[]",
+     "comment": "Routing warnings",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "comment": "Step status",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "sla_hours",
+     "type": "INTEGER",
+     "comment": "SLA hours",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "activated_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Became pending",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "sla_due_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "SLA due",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "decided_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Decided",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "decided_by",
+     "type": "TEXT",
+     "comment": "Decider",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "decision_note",
+     "type": "TEXT",
+     "comment": "Decision note",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "override",
+     "type": "BOOLEAN",
+     "comment": "Coordinator override",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "nudged_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Last nudge",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "reroute_event",
+   "schema": "eit",
+   "layer": "lakebase_app",
+   "comment": "Every reroute, automatic (engine fix at routing time) or manual, with its reason.",
+   "primary_key": [
+    "reroute_id"
+   ],
+   "columns": [
+    {
+     "name": "reroute_id",
+     "type": "BIGINT",
+     "comment": "Reroute id",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "request_id",
+     "type": "TEXT",
+     "comment": "Request",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "step_id",
+     "type": "BIGINT",
+     "comment": "Step",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "stage",
+     "type": "TEXT",
+     "comment": "Stage",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "from_email",
+     "type": "TEXT",
+     "comment": "From",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "to_email",
+     "type": "TEXT",
+     "comment": "To",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "reason_code",
+     "type": "TEXT",
+     "comment": "Reason code",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "reason_text",
+     "type": "TEXT",
+     "comment": "Reason",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "rule_id",
+     "type": "TEXT",
+     "comment": "Rule",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "rule_version",
+     "type": "INTEGER",
+     "comment": "Rule version",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "actor",
+     "type": "TEXT",
+     "comment": "Acting identity",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "real_user",
+     "type": "TEXT",
+     "comment": "Signed-in user",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "When",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "auto",
+     "type": "BOOLEAN",
+     "comment": "Engine correction",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "comment",
+   "schema": "eit",
+   "layer": "lakebase_app",
+   "comment": "Threaded comments, questions and answers on a request.",
+   "primary_key": [
+    "comment_id"
+   ],
+   "columns": [
+    {
+     "name": "comment_id",
+     "type": "BIGINT",
+     "comment": "Comment id",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "request_id",
+     "type": "TEXT",
+     "comment": "Request",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "parent_id",
+     "type": "BIGINT",
+     "comment": "Parent comment",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "thread_id",
+     "type": "BIGINT",
+     "comment": "Thread root",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "author_email",
+     "type": "TEXT",
+     "comment": "Author",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "real_user",
+     "type": "TEXT",
+     "comment": "Signed-in user",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "body",
+     "type": "TEXT",
+     "comment": "Text",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "comment": "COMMENT, QUESTION, ANSWER, DECISION or SYSTEM",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "stage",
+     "type": "TEXT",
+     "comment": "Stage tag",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "mentions",
+     "type": "TEXT[]",
+     "comment": "Mentioned emails",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "resolved",
+     "type": "BOOLEAN",
+     "comment": "Thread resolved",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "resolved_by",
+     "type": "TEXT",
+     "comment": "Resolver",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "resolved_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Resolved",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Created",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "edited_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Edited",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "notification",
+   "schema": "eit",
+   "layer": "lakebase_app",
+   "comment": "In-app notifications per recipient.",
+   "primary_key": [
+    "notification_id"
+   ],
+   "columns": [
+    {
+     "name": "notification_id",
+     "type": "BIGINT",
+     "comment": "Notification id",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "recipient_email",
+     "type": "TEXT",
+     "comment": "Recipient",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "request_id",
+     "type": "TEXT",
+     "comment": "Request",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "comment": "Kind",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "title",
+     "type": "TEXT",
+     "comment": "Title",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "body",
+     "type": "TEXT",
+     "comment": "Body",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "actor_email",
+     "type": "TEXT",
+     "comment": "Actor",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Created",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "read_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Read",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "activity_event",
+   "schema": "eit",
+   "layer": "lakebase_app",
+   "comment": "The live activity feed behind real-time updates.",
+   "primary_key": [
+    "event_id"
+   ],
+   "columns": [
+    {
+     "name": "event_id",
+     "type": "BIGINT",
+     "comment": "Event id",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "occurred_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "When",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "request_id",
+     "type": "TEXT",
+     "comment": "Request",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "actor_email",
+     "type": "TEXT",
+     "comment": "Actor",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "real_user",
+     "type": "TEXT",
+     "comment": "Signed-in user",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "comment": "Kind",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "summary",
+     "type": "TEXT",
+     "comment": "Summary",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "payload",
+     "type": "JSONB",
+     "comment": "Details",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "sap_movement_order",
+   "schema": "eit",
+   "layer": "lakebase_app",
+   "comment": "Stock transport orders from the SIMULATED SAP S/4HANA connector.",
+   "primary_key": [
+    "sto_number"
+   ],
+   "columns": [
+    {
+     "name": "sto_number",
+     "type": "TEXT",
+     "comment": "45 + 8 digits",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "request_id",
+     "type": "TEXT",
+     "comment": "Request",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "doc_type",
+     "type": "TEXT",
+     "comment": "UB",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "supplying_plant",
+     "type": "TEXT",
+     "comment": "Supplying plant",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "receiving_plant",
+     "type": "TEXT",
+     "comment": "Receiving plant",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "sku",
+     "type": "TEXT",
+     "comment": "Material number",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "quantity",
+     "type": "INTEGER",
+     "comment": "Units",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "comment": "CREATED, GOODS_ISSUED or GOODS_RECEIVED",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "created_by",
+     "type": "TEXT",
+     "comment": "Creator",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Created",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "goods_issued_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Goods issue",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "goods_received_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Goods receipt",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "simulated",
+     "type": "BOOLEAN",
+     "comment": "Always true",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "payload",
+     "type": "JSONB",
+     "comment": "Order payload",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "action_receipt",
+   "schema": "eit",
+   "layer": "lakebase_app",
+   "comment": "Idempotency receipts: a replayed action returns the recorded response.",
+   "primary_key": [
+    "idempotency_key"
+   ],
+   "columns": [
+    {
+     "name": "idempotency_key",
+     "type": "TEXT",
+     "comment": "Idempotency-Key header",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "request_id",
+     "type": "TEXT",
+     "comment": "Request",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "action",
+     "type": "TEXT",
+     "comment": "Action",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "actor",
+     "type": "TEXT",
+     "comment": "Actor",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "response",
+     "type": "JSONB",
+     "comment": "Recorded response",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "When",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "audit_trail",
+   "schema": "eit",
+   "layer": "lakebase_app",
+   "comment": "Append-only audit of every governed write (before / after, actor, reason).",
+   "primary_key": [
+    "audit_id"
+   ],
+   "columns": [
+    {
+     "name": "audit_id",
+     "type": "BIGINT",
+     "comment": "Audit id",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "occurred_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "When",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "actor",
+     "type": "TEXT",
+     "comment": "Actor",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "action",
+     "type": "TEXT",
+     "comment": "Action",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "entity_type",
+     "type": "TEXT",
+     "comment": "Entity type",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "entity_id",
+     "type": "TEXT",
+     "comment": "Entity id",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "before_value",
+     "type": "JSONB",
+     "comment": "Before",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "after_value",
+     "type": "JSONB",
+     "comment": "After",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "comment": "Reason",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "signature_id",
+     "type": "TEXT",
+     "comment": "E-signature",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "e_signature",
+   "schema": "eit",
+   "layer": "lakebase_app",
+   "comment": "Electronic signatures for signed governed changes (append-only).",
+   "primary_key": [
+    "signature_id"
+   ],
+   "columns": [
+    {
+     "name": "signature_id",
+     "type": "TEXT",
+     "comment": "Signature id",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "signer",
+     "type": "TEXT",
+     "comment": "Signer",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "meaning",
+     "type": "TEXT",
+     "comment": "AUTHORED, REVIEWED, APPROVED or REJECTED",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "signed_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "When",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "record_type",
+     "type": "TEXT",
+     "comment": "Record type",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "record_id",
+     "type": "TEXT",
+     "comment": "Record id",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "record_hash",
+     "type": "TEXT",
+     "comment": "SHA-256 of the record",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "comment": "Reason",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  },
+  {
+   "name": "app_role",
+   "schema": "eit",
+   "layer": "lakebase_app",
+   "comment": "In-app role grants (admin, coordinator) with grant and revoke history.",
+   "primary_key": [
+    "email",
+    "role"
+   ],
+   "columns": [
+    {
+     "name": "email",
+     "type": "TEXT",
+     "comment": "Grantee",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "role",
+     "type": "TEXT",
+     "comment": "admin or coordinator",
+     "pk": true,
+     "fk": null
+    },
+    {
+     "name": "granted_by",
+     "type": "TEXT",
+     "comment": "Granted by",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "granted_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Granted",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "comment": "Grant reason",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "revoked_by",
+     "type": "TEXT",
+     "comment": "Revoked by",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "revoked_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Revoked",
+     "pk": false,
+     "fk": null
+    },
+    {
+     "name": "revoke_reason",
+     "type": "TEXT",
+     "comment": "Revoke reason",
+     "pk": false,
+     "fk": null
+    }
+   ]
+  }
+ ],
+ "domains": [
+  {
+   "name": "Network & product",
+   "description": "Locations, SKUs, registrations and the lane rate card every move is costed against.",
+   "tables": [
+    "bronze_location_master",
+    "bronze_material_master",
+    "bronze_product_registration",
+    "bronze_lane_cost"
+   ]
+  },
+  {
+   "name": "Inventory & opportunities",
+   "description": "Stock and forecast become positions, excess and ranked cross-region transfer opportunities.",
+   "tables": [
+    "bronze_inventory_snapshot",
+    "bronze_demand_forecast",
+    "silver_inventory_position",
+    "gold_excess_position",
+    "gold_transfer_opportunity",
+    "gold_lane_summary"
+   ]
+  },
+  {
+   "name": "Legacy baseline",
+   "description": "18 months of the email-era process: cycle time, misroutes and value lost while waiting.",
+   "tables": [
+    "bronze_transfer_history",
+    "silver_transfer_history",
+    "gold_cycle_time_monthly",
+    "gold_misroute_causes"
+   ]
+  },
+  {
+   "name": "Transfer workflow",
+   "description": "Requests, their Finance → Trade → IBP steps, the live feed and idempotency receipts.",
+   "tables": [
+    "transfer_request",
+    "approval_step",
+    "activity_event",
+    "action_receipt"
+   ]
+  },
+  {
+   "name": "Collaboration",
+   "description": "Threaded questions and answers in context, and who gets told.",
+   "tables": [
+    "comment",
+    "notification"
+   ]
+  },
+  {
+   "name": "Routing & governance",
+   "description": "People, versioned routing rules, reroutes, roles and the append-only audit trail.",
+   "tables": [
+    "person",
+    "routing_rule",
+    "routing_rule_version",
+    "reroute_event",
+    "app_role",
+    "audit_trail",
+    "e_signature"
+   ]
+  },
+  {
+   "name": "Planning waves",
+   "description": "Two-week transfer waves with goals and capacity.",
+   "tables": [
+    "transfer_wave"
+   ]
+  },
+  {
+   "name": "Execution (SAP)",
+   "description": "Stock transport orders from the simulated SAP S/4HANA connector.",
+   "tables": [
+    "sap_movement_order"
+   ]
+  }
+ ],
+ "relationships": [
+  {
+   "from": "bronze_inventory_snapshot.location_id",
+   "to": "bronze_location_master.location_id",
+   "label": "stock at location"
+  },
+  {
+   "from": "bronze_inventory_snapshot.sku",
+   "to": "bronze_material_master.sku",
+   "label": "stock of SKU"
+  },
+  {
+   "from": "bronze_demand_forecast.location_id",
+   "to": "bronze_location_master.location_id",
+   "label": "forecast at location"
+  },
+  {
+   "from": "bronze_demand_forecast.sku",
+   "to": "bronze_material_master.sku",
+   "label": "forecast of SKU"
+  },
+  {
+   "from": "bronze_product_registration.sku",
+   "to": "bronze_material_master.sku",
+   "label": "registration of SKU"
+  },
+  {
+   "from": "bronze_transfer_history.sku",
+   "to": "bronze_material_master.sku",
+   "label": "legacy move of SKU"
+  },
+  {
+   "from": "silver_inventory_position.location_id",
+   "to": "bronze_location_master.location_id",
+   "label": "position at location"
+  },
+  {
+   "from": "silver_inventory_position.sku",
+   "to": "bronze_material_master.sku",
+   "label": "position of SKU"
+  },
+  {
+   "from": "silver_transfer_history.legacy_request_id",
+   "to": "bronze_transfer_history.legacy_request_id",
+   "label": "conformed from"
+  },
+  {
+   "from": "gold_excess_position.location_id",
+   "to": "bronze_location_master.location_id",
+   "label": "excess at location"
+  },
+  {
+   "from": "gold_excess_position.sku",
+   "to": "bronze_material_master.sku",
+   "label": "excess of SKU"
+  },
+  {
+   "from": "gold_transfer_opportunity.sku",
+   "to": "bronze_material_master.sku",
+   "label": "opportunity SKU"
+  },
+  {
+   "from": "gold_transfer_opportunity.source_location",
+   "to": "bronze_location_master.location_id",
+   "label": "ships from"
+  },
+  {
+   "from": "gold_transfer_opportunity.dest_location",
+   "to": "bronze_location_master.location_id",
+   "label": "ships to"
+  },
+  {
+   "from": "excess_inventory_serving.gold_transfer_opportunity.opportunity_id",
+   "to": "excess_inventory.gold_transfer_opportunity.opportunity_id",
+   "label": "synced copy"
+  },
+  {
+   "from": "transfer_request.opportunity_id",
+   "to": "gold_transfer_opportunity.opportunity_id",
+   "label": "raised from opportunity"
+  },
+  {
+   "from": "transfer_request.wave_id",
+   "to": "transfer_wave.wave_id",
+   "label": "planned in wave"
+  },
+  {
+   "from": "transfer_request.requester_email",
+   "to": "person.email",
+   "label": "requested by"
+  },
+  {
+   "from": "approval_step.request_id",
+   "to": "transfer_request.request_id",
+   "label": "step of request"
+  },
+  {
+   "from": "approval_step.assignee_email",
+   "to": "person.email",
+   "label": "assigned to"
+  },
+  {
+   "from": "approval_step.rule_id",
+   "to": "routing_rule.rule_id",
+   "label": "routed by rule"
+  },
+  {
+   "from": "routing_rule.approver_email",
+   "to": "person.email",
+   "label": "approver"
+  },
+  {
+   "from": "routing_rule.backup_email",
+   "to": "person.email",
+   "label": "backup"
+  },
+  {
+   "from": "routing_rule_version.rule_id",
+   "to": "routing_rule.rule_id",
+   "label": "version of rule"
+  },
+  {
+   "from": "person.delegate_email",
+   "to": "person.email",
+   "label": "delegate while away"
+  },
+  {
+   "from": "reroute_event.request_id",
+   "to": "transfer_request.request_id",
+   "label": "reroute of request"
+  },
+  {
+   "from": "reroute_event.step_id",
+   "to": "approval_step.step_id",
+   "label": "reroute of step"
+  },
+  {
+   "from": "reroute_event.rule_id",
+   "to": "routing_rule.rule_id",
+   "label": "rule that misrouted"
+  },
+  {
+   "from": "comment.request_id",
+   "to": "transfer_request.request_id",
+   "label": "comment on request"
+  },
+  {
+   "from": "comment.parent_id",
+   "to": "comment.comment_id",
+   "label": "reply to"
+  },
+  {
+   "from": "notification.request_id",
+   "to": "transfer_request.request_id",
+   "label": "about request"
+  },
+  {
+   "from": "notification.recipient_email",
+   "to": "person.email",
+   "label": "sent to"
+  },
+  {
+   "from": "activity_event.request_id",
+   "to": "transfer_request.request_id",
+   "label": "event of request"
+  },
+  {
+   "from": "sap_movement_order.request_id",
+   "to": "transfer_request.request_id",
+   "label": "STO for request"
+  },
+  {
+   "from": "action_receipt.request_id",
+   "to": "transfer_request.request_id",
+   "label": "receipt of action"
+  },
+  {
+   "from": "audit_trail.signature_id",
+   "to": "e_signature.signature_id",
+   "label": "signed by"
+  }
+ ],
+ "primary_keys": {
+  "bronze_location_master": [
+   "location_id"
+  ],
+  "bronze_material_master": [
+   "sku"
+  ],
+  "bronze_inventory_snapshot": [
+   "snapshot_date",
+   "location_id",
+   "sku",
+   "batch"
+  ],
+  "bronze_demand_forecast": [
+   "location_id",
+   "sku",
+   "forecast_month"
+  ],
+  "bronze_product_registration": [
+   "sku",
+   "country"
+  ],
+  "bronze_lane_cost": [
+   "source_region",
+   "dest_region"
+  ],
+  "bronze_transfer_history": [
+   "legacy_request_id"
+  ],
+  "silver_inventory_position": [
+   "location_id",
+   "sku"
+  ],
+  "silver_transfer_history": [
+   "legacy_request_id"
+  ],
+  "gold_excess_position": [
+   "position_id"
+  ],
+  "gold_transfer_opportunity": [
+   "opportunity_id"
+  ],
+  "gold_lane_summary": [
+   "lane"
+  ],
+  "gold_cycle_time_monthly": [
+   "month"
+  ],
+  "gold_misroute_causes": [
+   "stage",
+   "cause"
+  ],
+  "person": [
+   "email"
+  ],
+  "routing_rule": [
+   "rule_id"
+  ],
+  "routing_rule_version": [
+   "rule_id",
+   "version"
+  ],
+  "transfer_wave": [
+   "wave_id"
+  ],
+  "transfer_request": [
+   "request_id"
+  ],
+  "approval_step": [
+   "step_id"
+  ],
+  "reroute_event": [
+   "reroute_id"
+  ],
+  "comment": [
+   "comment_id"
+  ],
+  "notification": [
+   "notification_id"
+  ],
+  "activity_event": [
+   "event_id"
+  ],
+  "sap_movement_order": [
+   "sto_number"
+  ],
+  "action_receipt": [
+   "idempotency_key"
+  ],
+  "audit_trail": [
+   "audit_id"
+  ],
+  "e_signature": [
+   "signature_id"
+  ],
+  "app_role": [
+   "email",
+   "role"
+  ]
+ },
+ "architecture": {
+  "nodes": [
+   {
+    "id": "sap",
+    "label": "SAP S/4HANA (ERP)",
+    "kind": "external",
+    "lane": null,
+    "sublabel": "plants · materials · stock"
+   },
+   {
+    "id": "ibp",
+    "label": "Demand planning (IBP)",
+    "kind": "external",
+    "lane": null,
+    "sublabel": "consensus forecast"
+   },
+   {
+    "id": "rate_card",
+    "label": "Logistics rate card",
+    "kind": "external",
+    "lane": null,
+    "sublabel": "freight · duty · lead time"
+   },
+   {
+    "id": "uc_bronze",
+    "label": "Bronze",
+    "kind": "uc",
+    "lane": "bronze",
+    "sublabel": "raw extracts"
+   },
+   {
+    "id": "uc_silver",
+    "label": "Silver",
+    "kind": "uc",
+    "lane": "silver",
+    "sublabel": "conformed positions"
+   },
+   {
+    "id": "uc_gold",
+    "label": "Gold",
+    "kind": "uc",
+    "lane": "gold",
+    "sublabel": "excess · opportunities · baseline"
+   },
+   {
+    "id": "lb_serving",
+    "label": "Lakebase serving",
+    "kind": "lakebase",
+    "lane": "lakebase_serving",
+    "sublabel": "synced gold tables"
+   },
+   {
+    "id": "app",
+    "label": "Excess Inventory Transfer app",
+    "kind": "app",
+    "lane": null,
+    "sublabel": "Databricks App"
+   },
+   {
+    "id": "lb_app",
+    "label": "Lakebase app schema",
+    "kind": "lakebase",
+    "lane": "lakebase_app",
+    "sublabel": "workflow system of record"
+   }
+  ],
+  "edges": [
+   {
+    "from": "sap",
+    "to": "uc_bronze",
+    "label": "plant, material and stock extracts"
+   },
+   {
+    "from": "ibp",
+    "to": "uc_bronze",
+    "label": "forecast extract"
+   },
+   {
+    "from": "rate_card",
+    "to": "uc_bronze",
+    "label": "lane assumptions"
+   },
+   {
+    "from": "uc_bronze",
+    "to": "uc_silver",
+    "label": "conform"
+   },
+   {
+    "from": "uc_silver",
+    "to": "uc_gold",
+    "label": "score opportunities"
+   },
+   {
+    "from": "uc_gold",
+    "to": "lb_serving",
+    "label": "synced tables"
+   },
+   {
+    "from": "lb_serving",
+    "to": "app",
+    "label": "millisecond reads"
+   },
+   {
+    "from": "app",
+    "to": "lb_app",
+    "label": "governed writes"
+   }
+  ]
+ }
+}

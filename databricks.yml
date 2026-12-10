@@ -1,0 +1,66 @@
+# =============================================================================
+# excess-inventory-transfer — Declarative Automation Bundle (portable to any workspace)
+#
+#   Lakebase  ${var.lakebase_project}   branch production: schema eit (workflow system of record, owned by the app SP)
+#                                        + schema ${var.serving_schema} (gold tables as SNAPSHOT synced tables)
+#   job       ${var.app_name}-setup      build_lakehouse (bronze → silver → gold) → lakebase_sync → grant_app
+#   app       ${var.app_name}            FastAPI + React monolith (resources/app.yml)
+#
+#   BUNDLE_VAR_catalog=<catalog> BUNDLE_VAR_warehouse_id=<id> scripts/deploy.sh [-p profile] [--code-only]
+# =============================================================================
+bundle:
+  name: excess_inventory_transfer
+
+include:
+  - resources/*.yml
+
+sync:
+  exclude:
+    - frontend/**
+    - "**/__pycache__/**"
+    - "**/.pytest_cache/**"
+    - docs/**
+    - tests/**
+
+variables:
+  catalog:
+    description: Unity Catalog catalog (must exist; the setup job creates the schemas inside it)
+  schema:
+    description: UC schema of the bronze / silver / gold tables
+    default: excess_inventory
+  serving_schema:
+    description: UC schema holding the Lakebase synced-table entries (Postgres schema of the same name)
+    default: excess_inventory_serving
+  warehouse_id:
+    description: SQL warehouse (lakehouse build, warehouse read tier)
+  lakebase_project:
+    description: Lakebase autoscale project (branch production holds the app schema and the serving schema)
+    default: excess-inventory-transfer
+  app_name:
+    description: Databricks App name (prefixes the setup job)
+    default: excess-inventory-transfer
+  llm_endpoint:
+    description: Foundation-model endpoint for the approver context brief (rules brief when unavailable)
+    default: databricks-claude-sonnet-5
+  platform_admins:
+    description: OPTIONAL extra bootstrap admins (comma-separated). The deployer is always an admin; more are granted in the app.
+    default: none
+
+resources:
+  postgres_projects:
+    eit_lakebase:
+      project_id: ${var.lakebase_project}
+      display_name: "Excess Inventory Transfer"
+      pg_version: 17
+      default_endpoint_settings:
+        autoscaling_limit_min_cu: 0.5
+        autoscaling_limit_max_cu: 2
+        suspend_timeout_duration: 900s
+
+targets:
+  # Any workspace: the catalog must exist; give a SQL warehouse id. Either pass --var catalog=… --var warehouse_id=…
+  # or export BUNDLE_VAR_catalog / BUNDLE_VAR_warehouse_id before scripts/deploy.sh.
+  demo:
+    default: true
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/demo

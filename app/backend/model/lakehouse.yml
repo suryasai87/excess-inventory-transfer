@@ -1,0 +1,237 @@
+# =============================================================================
+# Lakehouse contract — Unity Catalog medallion for the Excess Inventory Transfer app.
+#
+# Single source of truth for: the generator's output columns (src/synth/generate.py), UC table + column
+# comments (src/setup/build_lakehouse.py), the Lakebase synced tables (serve: true → src/setup/lakebase_sync.py),
+# the shipped snapshot tier (app/backend/data/snapshot/<table>.json) and the ER explorer (/api/data-model).
+#
+# Enterprise: "Halcyon MedTech (synthetic)" — no real company, site, product or person names.
+# Column spec: [name, type, comment]. Types are Spark SQL types.
+# =============================================================================
+as_of: "2026-12-07"
+
+bronze:
+  bronze_location_master:
+    domain: network
+    comment: "Distribution centers and hubs of the inter-company network (synthetic extract of the ERP plant master)."
+    pk: [location_id]
+    columns:
+      - [location_id, STRING, "Location code, e.g. US-MEM (country-site)"]
+      - [location_name, STRING, "Location display name"]
+      - [country, STRING, "ISO country code"]
+      - [region, STRING, "Commercial region: NA, EMEA, APAC, LATAM"]
+      - [location_type, STRING, "DC (distribution center) or HUB (regional hub)"]
+      - [erp_plant, STRING, "ERP plant code used on the stock transport order"]
+      - [company_code, STRING, "Legal entity / company code that owns the stock"]
+  bronze_material_master:
+    domain: product
+    comment: "Saleable SKUs with franchise, family, standard cost, shelf life and trade attributes (synthetic)."
+    pk: [sku]
+    columns:
+      - [sku, STRING, "Material number"]
+      - [product_name, STRING, "Material description"]
+      - [franchise, STRING, "Business franchise that owns the P&L: Orthopaedics, Surgery, Cardiovascular, Neurovascular, Vision"]
+      - [product_family, STRING, "Product family within the franchise"]
+      - [uom, STRING, "Base unit of measure"]
+      - [unit_cost_usd, DOUBLE, "Standard cost per unit in USD"]
+      - [shelf_life_months, INT, "Total shelf life from manufacture, months"]
+      - [hs_code, STRING, "Harmonized System tariff code (6 digits)"]
+      - [export_control, STRING, "Export classification: EAR99 or a controlled class"]
+      - [target_dos_days, INT, "Target days of supply a location should hold"]
+  bronze_inventory_snapshot:
+    domain: inventory
+    comment: "Batch-level unrestricted stock per location and SKU on the snapshot date (synthetic ERP stock extract)."
+    pk: [snapshot_date, location_id, sku, batch]
+    columns:
+      - [snapshot_date, DATE, "Stock snapshot date"]
+      - [location_id, STRING, "Location holding the stock"]
+      - [sku, STRING, "Material number"]
+      - [batch, STRING, "Batch / lot number"]
+      - [on_hand_units, INT, "Unrestricted units in the batch"]
+      - [expiry_date, DATE, "Batch expiry date"]
+  bronze_demand_forecast:
+    domain: inventory
+    comment: "Consensus demand forecast per location, SKU and month from the planning system (synthetic)."
+    pk: [location_id, sku, forecast_month]
+    columns:
+      - [location_id, STRING, "Location the demand ships from"]
+      - [sku, STRING, "Material number"]
+      - [forecast_month, DATE, "First day of the forecast month"]
+      - [forecast_units, INT, "Consensus forecast units for the month"]
+  bronze_product_registration:
+    domain: product
+    comment: "Regulatory registration status of each SKU per country — an unregistered destination blocks a transfer at Trade review."
+    pk: [sku, country]
+    columns:
+      - [sku, STRING, "Material number"]
+      - [country, STRING, "ISO country code"]
+      - [registered, BOOLEAN, "True when the SKU may be sold / imported in the country"]
+  bronze_lane_cost:
+    domain: network
+    comment: "Freight, duty and lead time assumptions per region-to-region lane (synthetic logistics rate card)."
+    pk: [source_region, dest_region]
+    columns:
+      - [source_region, STRING, "Shipping region"]
+      - [dest_region, STRING, "Receiving region"]
+      - [freight_pct, DOUBLE, "Freight cost as a share of goods value"]
+      - [duty_pct, DOUBLE, "Import duty and fees as a share of goods value"]
+      - [lead_time_days, INT, "Door-to-door lead time in days"]
+  bronze_transfer_history:
+    domain: history
+    comment: "Closed transfer requests from the legacy email/workflow process, 18 months (synthetic) — the baseline the app is measured against."
+    pk: [legacy_request_id]
+    columns:
+      - [legacy_request_id, STRING, "Legacy request number"]
+      - [submitted_at, TIMESTAMP, "When the request was submitted"]
+      - [closed_at, TIMESTAMP, "When the request reached a final outcome"]
+      - [sku, STRING, "Material number"]
+      - [franchise, STRING, "Franchise"]
+      - [source_location, STRING, "Shipping location"]
+      - [dest_location, STRING, "Receiving location"]
+      - [source_region, STRING, "Shipping region"]
+      - [dest_region, STRING, "Receiving region"]
+      - [value_usd, DOUBLE, "Goods value of the request"]
+      - [finance_days, DOUBLE, "Days spent in Finance review"]
+      - [trade_days, DOUBLE, "Days spent in Trade review"]
+      - [ibp_days, DOUBLE, "Days spent in IBP review"]
+      - [misrouted, BOOLEAN, "True when at least one approval went to the wrong person first"]
+      - [misroute_stage, STRING, "Stage of the first misroute (FINANCE, TRADE, IBP) or null"]
+      - [misroute_cause, STRING, "WRONG_FRANCHISE_OWNER, APPROVER_CHANGED_ROLE, OUT_OF_OFFICE, VALUE_THRESHOLD or null"]
+      - [misroute_delay_days, DOUBLE, "Days lost to misrouting"]
+      - [info_loops, INT, "Times an approver asked for more context by email"]
+      - [outcome, STRING, "EXECUTED, REJECTED, EXPIRED_WHILE_WAITING or WITHDRAWN"]
+
+silver:
+  silver_inventory_position:
+    domain: inventory
+    comment: "Location × SKU position: on hand, forward demand, days of supply against target, earliest expiry."
+    pk: [location_id, sku]
+    columns:
+      - [location_id, STRING, "Location"]
+      - [region, STRING, "Region of the location"]
+      - [sku, STRING, "Material number"]
+      - [franchise, STRING, "Franchise"]
+      - [product_family, STRING, "Product family"]
+      - [on_hand_units, INT, "Unrestricted units on hand"]
+      - [monthly_demand_units, DOUBLE, "Average forecast units per month, next 3 months"]
+      - [days_of_supply, DOUBLE, "On hand ÷ daily forecast demand"]
+      - [target_dos_days, INT, "Target days of supply"]
+      - [earliest_expiry, DATE, "Earliest batch expiry at the location"]
+      - [months_to_expiry, DOUBLE, "Months from the snapshot to the earliest expiry"]
+      - [unit_cost_usd, DOUBLE, "Standard cost per unit"]
+  silver_transfer_history:
+    domain: history
+    comment: "Legacy transfer history conformed: cycle time, month and stage durations."
+    pk: [legacy_request_id]
+    columns:
+      - [legacy_request_id, STRING, "Legacy request number"]
+      - [month, DATE, "Submission month"]
+      - [franchise, STRING, "Franchise"]
+      - [lane, STRING, "Region lane, e.g. NA→EMEA"]
+      - [value_usd, DOUBLE, "Goods value"]
+      - [cycle_days, DOUBLE, "Submission to final approval decision, days"]
+      - [finance_days, DOUBLE, "Days in Finance review"]
+      - [trade_days, DOUBLE, "Days in Trade review"]
+      - [ibp_days, DOUBLE, "Days in IBP review"]
+      - [misrouted, BOOLEAN, "At least one misroute"]
+      - [misroute_stage, STRING, "Stage of the first misroute"]
+      - [misroute_cause, STRING, "Root cause of the misroute"]
+      - [misroute_delay_days, DOUBLE, "Days lost to misrouting"]
+      - [info_loops, INT, "Email info-request loops"]
+      - [outcome, STRING, "Final outcome"]
+
+gold:
+  gold_excess_position:
+    domain: inventory
+    serve: true
+    comment: "Excess inventory per location and SKU above target days of supply, with expiry risk and value."
+    pk: [position_id]
+    columns:
+      - [position_id, STRING, "location_id|sku"]
+      - [location_id, STRING, "Location holding the excess"]
+      - [location_name, STRING, "Location name"]
+      - [region, STRING, "Region"]
+      - [sku, STRING, "Material number"]
+      - [product_name, STRING, "Material description"]
+      - [franchise, STRING, "Franchise"]
+      - [product_family, STRING, "Product family"]
+      - [on_hand_units, INT, "Units on hand"]
+      - [monthly_demand_units, DOUBLE, "Forecast units per month"]
+      - [days_of_supply, DOUBLE, "Days of supply on hand"]
+      - [target_dos_days, INT, "Target days of supply"]
+      - [excess_units, INT, "Units above target days of supply"]
+      - [excess_value_usd, DOUBLE, "Excess units × standard cost"]
+      - [months_to_expiry, DOUBLE, "Months to the earliest batch expiry"]
+      - [risk_bucket, STRING, "EXPIRY_RISK, SLOW_MOVING or OVERSTOCK"]
+      - [as_of, DATE, "Snapshot date"]
+  gold_transfer_opportunity:
+    domain: inventory
+    serve: true
+    comment: "Recommended cross-region moves: excess at a source matched to a shortfall at a destination, with landed cost and write-off avoided."
+    pk: [opportunity_id]
+    columns:
+      - [opportunity_id, STRING, "OPP-<n>"]
+      - [sku, STRING, "Material number"]
+      - [product_name, STRING, "Material description"]
+      - [franchise, STRING, "Franchise"]
+      - [product_family, STRING, "Product family"]
+      - [source_location, STRING, "Location with excess"]
+      - [source_region, STRING, "Region of the source"]
+      - [dest_location, STRING, "Location with a shortfall"]
+      - [dest_region, STRING, "Region of the destination"]
+      - [transferable_units, INT, "min(source excess, destination shortfall)"]
+      - [unit_cost_usd, DOUBLE, "Standard cost per unit"]
+      - [value_usd, DOUBLE, "transferable_units × unit cost"]
+      - [source_days_of_supply, DOUBLE, "Days of supply at the source"]
+      - [dest_days_of_supply, DOUBLE, "Days of supply at the destination before the move"]
+      - [months_to_expiry, DOUBLE, "Months to the earliest batch expiry at the source"]
+      - [freight_est_usd, DOUBLE, "Estimated freight"]
+      - [duty_est_usd, DOUBLE, "Estimated import duty and fees"]
+      - [write_off_avoided_usd, DOUBLE, "Estimated write-off / obsolescence avoided"]
+      - [net_benefit_usd, DOUBLE, "write_off_avoided − freight − duty"]
+      - [lead_time_days, INT, "Lane lead time"]
+      - [registered_in_dest, BOOLEAN, "SKU registered in the destination country (false = Trade will block)"]
+      - [export_control, STRING, "Export classification of the SKU"]
+      - [score, DOUBLE, "Ranking score 0–100 (benefit, urgency, compliance)"]
+      - [rationale, STRING, "Plain-language reason for the move"]
+      - [as_of, DATE, "Snapshot date"]
+  gold_lane_summary:
+    domain: inventory
+    serve: true
+    comment: "Opportunity totals per region-to-region lane."
+    pk: [lane]
+    columns:
+      - [lane, STRING, "Lane, e.g. NA→EMEA"]
+      - [source_region, STRING, "Shipping region"]
+      - [dest_region, STRING, "Receiving region"]
+      - [opportunities, INT, "Number of opportunities"]
+      - [value_usd, DOUBLE, "Goods value"]
+      - [net_benefit_usd, DOUBLE, "Net benefit"]
+      - [lead_time_days, INT, "Lane lead time"]
+  gold_cycle_time_monthly:
+    domain: history
+    serve: true
+    comment: "Legacy process baseline per month: cycle time, stage durations, misroute rate and value lost while waiting."
+    pk: [month]
+    columns:
+      - [month, DATE, "Submission month"]
+      - [requests, INT, "Requests submitted"]
+      - [avg_cycle_days, DOUBLE, "Average submission → decision days"]
+      - [p90_cycle_days, DOUBLE, "90th percentile cycle days"]
+      - [avg_finance_days, DOUBLE, "Average days in Finance"]
+      - [avg_trade_days, DOUBLE, "Average days in Trade"]
+      - [avg_ibp_days, DOUBLE, "Average days in IBP"]
+      - [misroute_rate, DOUBLE, "Share of requests misrouted at least once"]
+      - [misroute_delay_days, DOUBLE, "Total days lost to misrouting"]
+      - [expired_value_usd, DOUBLE, "Value that expired while the request waited"]
+  gold_misroute_causes:
+    domain: history
+    serve: true
+    comment: "Why legacy approvals went to the wrong person: count, share and delay per stage and cause."
+    pk: [stage, cause]
+    columns:
+      - [stage, STRING, "FINANCE, TRADE or IBP"]
+      - [cause, STRING, "Misroute cause"]
+      - [misroutes, INT, "Misrouted requests"]
+      - [share, DOUBLE, "Share of all misroutes"]
+      - [avg_delay_days, DOUBLE, "Average days lost per misroute"]

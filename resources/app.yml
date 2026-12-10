@@ -1,0 +1,72 @@
+# =============================================================================
+# Databricks App — FastAPI + React monolith (app/app.py serves /api/* and the built UI in app/static)
+#
+# Every EIT_* setting the backend reads (app/backend/core/config.py) is set here from bundle variables and resource
+# references, so another workspace gets its own catalog, Lakebase project, warehouse and admins. The deployer is
+# always the first bootstrap admin; more admins / coordinators are granted inside the app.
+#
+# App resources (the app service principal is granted these on deploy):
+#   sql-warehouse   CAN_USE                  → EIT_WAREHOUSE_ID (warehouse read tier)
+#   postgres        CAN_CONNECT_AND_CREATE   on branch production / databricks-postgres — creates the SP's
+#                                            LAKEBASE_OAUTH_V1 role; the SP creates and owns schema `eit` on first start
+#   llm             CAN_QUERY                → approver context brief (EIT_AI_ENABLED=false = rules brief only)
+# Never list user_api_scopes here (the app acts as its SP; deprecated scope names fail the deploy).
+# =============================================================================
+resources:
+  apps:
+    eit_app:
+      name: ${var.app_name}
+      description: "Excess Inventory Transfer — route, review and execute cross-region inventory moves (Finance → Trade → IBP → SAP) with threaded comments and live status (Halcyon MedTech, synthetic data)"
+      source_code_path: ../app
+      config:
+        command: ["python", "app.py"]
+        env:
+          - name: EIT_APP_NAME
+            value: ${var.app_name}
+          - name: EIT_CATALOG
+            value: ${var.catalog}
+          - name: EIT_SCHEMA
+            value: ${var.schema}
+          - name: EIT_SERVING_SCHEMA
+            value: ${var.serving_schema}
+          - name: EIT_WAREHOUSE_ID
+            value_from: sql-warehouse
+          - name: EIT_LAKEBASE_PROJECT
+            value: ${var.lakebase_project}
+          - name: EIT_LAKEBASE_BRANCH
+            value: production
+          - name: EIT_LAKEBASE_ENDPOINT
+            value: primary
+          - name: EIT_LAKEBASE_DATABASE
+            value: databricks_postgres
+          - name: EIT_APP_SCHEMA
+            value: eit
+          - name: EIT_PLATFORM_ADMINS
+            value: "${workspace.current_user.userName},${var.platform_admins}"
+          - name: EIT_SETUP_JOB_ID
+            value: ${resources.jobs.eit_setup.id}
+          - name: EIT_LLM_ENDPOINT
+            value: ${var.llm_endpoint}
+          - name: EIT_AI_ENABLED
+            value: "true"
+          - name: EIT_DEMO_PERSONAS
+            value: "true"
+          - name: EIT_ALLOW_MUTATIONS
+            value: "true"
+      resources:
+        - name: sql-warehouse
+          description: Warehouse read tier for the gold tables
+          sql_warehouse:
+            id: ${var.warehouse_id}
+            permission: CAN_USE
+        - name: postgres
+          description: Lakebase production branch — app schema eit + serving schema (synced gold)
+          postgres:
+            branch: ${resources.postgres_projects.eit_lakebase.name}/branches/production
+            database: ${resources.postgres_projects.eit_lakebase.name}/branches/production/databases/databricks-postgres
+            permission: CAN_CONNECT_AND_CREATE
+        - name: llm
+          description: Approver context brief model
+          serving_endpoint:
+            name: ${var.llm_endpoint}
+            permission: CAN_QUERY

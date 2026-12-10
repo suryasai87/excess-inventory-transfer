@@ -1,0 +1,10 @@
+.databricks/
+**/__pycache__/
+.pytest_cache/
+.venv/
+frontend/node_modules/
+frontend/coverage/
+*.log
+.DS_Store
+docs/research/
+/tmp/
